@@ -2,22 +2,14 @@ import { renderHook, act } from '@testing-library/react-native';
 import { useAnimation } from '../src/hooks/use-animation';
 import * as Reanimated from 'react-native-reanimated';
 import { UseAnimationProps } from '../src/types';
+import { __resetReanimatedMocks } from './__mocks__/reanimated';
 
-jest.mock('react-native-reanimated', () => ({
-  useSharedValue: jest.fn((initialValue) => ({ value: initialValue })),
-  useAnimatedStyle: jest.fn((styleFn) => styleFn()),
-  withTiming: jest.fn((toValue) => toValue),
-  withSpring: jest.fn((toValue) => toValue),
-  runOnJS: jest.fn((fn) => fn),
-}));
-
-
+jest.mock('react-native-reanimated', () => require('./__mocks__/reanimated'));
 jest.useFakeTimers();
 
 describe('useAnimation', () => {
   beforeEach(() => {
-    (Reanimated.withTiming as jest.Mock).mockClear();
-    (Reanimated.withSpring as jest.Mock).mockClear();
+    __resetReanimatedMocks();
   });
 
   it('should call withTiming by default when trigger changes', () => {
