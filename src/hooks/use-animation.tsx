@@ -23,6 +23,11 @@ import { deepMergeAnimConfig } from "../utils/deepMergeAnimConfig";
 
 let pauseDeprecationWarned = false;
 
+/** @internal Exported only for testing. Never call from application code. */
+export const __resetPauseDeprecationWarned = (): void => {
+  pauseDeprecationWarned = false;
+};
+
 export function useAnimation<T>({
   trigger,
   animations,

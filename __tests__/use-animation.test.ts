@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react-native';
-import { useAnimation } from '../src/hooks/use-animation';
+import { useAnimation, __resetPauseDeprecationWarned } from '../src/hooks/use-animation';
 import * as Reanimated from 'react-native-reanimated';
 import { UseAnimationProps } from '../src/types';
 import { __resetReanimatedMocks } from './__mocks__/reanimated';
@@ -10,6 +10,7 @@ jest.useFakeTimers();
 describe('useAnimation', () => {
   beforeEach(() => {
     __resetReanimatedMocks();
+    __resetPauseDeprecationWarned();
   });
 
   it('should call withTiming by default when trigger changes', () => {
@@ -238,27 +239,37 @@ describe('useAnimation', () => {
 
     result.current.stop();
 
-    expect(Reanimated.cancelAnimation).toHaveBeenCalled();
+    // 7 shared values: opacity, translateX, translateY, scale, scaleX, scaleY, rotate
+    expect(Reanimated.cancelAnimation).toHaveBeenCalledTimes(7);
   });
 
-  it('pause() still works but emits a deprecation warning exactly once', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  describe('pause() deprecation', () => {
+    let warn: jest.SpyInstance;
 
-    const { result } = renderHook(() =>
-      useAnimation({
-        trigger: false,
-        animations: { opacity: { initial: 0, to: 1 } },
-      } as UseAnimationProps<boolean>)
-    );
+    beforeEach(() => {
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
 
-    result.current.pause();
-    result.current.pause();
+    afterEach(() => {
+      warn.mockRestore();
+    });
 
-    expect(Reanimated.cancelAnimation).toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(/pause.*deprecated.*stop/i);
+    it('pause() still works but emits a deprecation warning exactly once', () => {
+      const { result } = renderHook(() =>
+        useAnimation({
+          trigger: false,
+          animations: { opacity: { initial: 0, to: 1 } },
+        } as UseAnimationProps<boolean>)
+      );
 
-    warn.mockRestore();
+      result.current.pause();
+      result.current.pause();
+
+      // 7 shared values × 2 pause() calls = 14 cancelAnimation calls
+      expect(Reanimated.cancelAnimation).toHaveBeenCalledTimes(14);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/pause.*deprecated.*stop/i);
+    });
   });
 
   it('does not re-run animation when only animations object identity changes (inline object)', () => {
