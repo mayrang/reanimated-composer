@@ -1,4 +1,4 @@
-import { renderHook, act } from '@testing-library/react-native';
+import { renderHook } from '@testing-library/react-native';
 import { useAnimation } from '../src/hooks/use-animation';
 import * as Reanimated from 'react-native-reanimated';
 import { UseAnimationProps } from '../src/types';
@@ -121,7 +121,7 @@ describe('useAnimation', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it('does not invoke onComplete when repeat count is -1 (infinite)', () => {
+  it('immediately fires onComplete once when repeat count is -1 (infinite)', () => {
     const onComplete = jest.fn();
     const props: UseAnimationProps<boolean> = {
       trigger: false,
@@ -142,11 +142,16 @@ describe('useAnimation', () => {
     );
     rerender({ ...props, trigger: true });
 
-    // For infinite repeats, useAnimation immediately marks completion as done
-    // (legacy behavior preserved) so onComplete still fires once.
-    // Verify withRepeat was called with count=-1 and that the mock did NOT fire its callback.
+    // Reanimated never fires the callback for infinite repeats, so useAnimation
+    // calls handleAnimationComplete immediately on the JS side to preserve the
+    // pre-v0.2.0 behavior where onComplete still fires once.
+    expect(onComplete).toHaveBeenCalledTimes(1);
+
+    // Verify withRepeat was called with count=-1 and WITHOUT a 4th callback arg
+    // (we don't attach onDone for infinite repeats since it would never fire).
     const call = (Reanimated.withRepeat as jest.Mock).mock.calls.find((c) => c[1] === -1);
     expect(call).toBeDefined();
+    expect(call?.[3]).toBeUndefined();
   });
 
   it('should use enter and exit configurations for bidirectional animations', () => {
