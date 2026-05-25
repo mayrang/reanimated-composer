@@ -14,8 +14,12 @@ export type SpringConfig = {
   stiffness?: number;
   mass?: number;
   overshootClamping?: boolean;
+  /** @deprecated Reanimated v3 only — removed in v4. Use `energyThreshold` instead. */
   restDisplacementThreshold?: number;
+  /** @deprecated Reanimated v3 only — removed in v4. Use `energyThreshold` instead. */
   restSpeedThreshold?: number;
+  /** Reanimated v4 only. Ignored on v3. Replaces the rest*Threshold pair. */
+  energyThreshold?: number;
 };
 
 export type TimingConfig = {
@@ -27,6 +31,10 @@ export type TimingConfig = {
 export type Keyframe = {
   value: number;
   duration?: number;
+  /**
+   * @deprecated Never honored at runtime. Will be removed in v0.3.0.
+   * Use a separate `delay` on the parent AnimConfig instead.
+   */
   delay?: number;
 };
 
