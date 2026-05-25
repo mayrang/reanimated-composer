@@ -272,6 +272,46 @@ describe('useAnimation', () => {
     });
   });
 
+  it('sequence + repeat fires onComplete exactly once via withRepeat callback', () => {
+    const onComplete = jest.fn();
+    const props: UseAnimationProps<boolean> = {
+      trigger: false,
+      animations: {
+        translateY: {
+          initial: 0,
+          sequence: [0, 50, 0],
+          duration: 100,
+          repeat: { count: 2 },
+        },
+      },
+      onComplete,
+    };
+
+    const { rerender } = renderHook(
+      (p: UseAnimationProps<boolean>) => useAnimation(p),
+      { initialProps: props }
+    );
+    rerender({ ...props, trigger: true });
+
+    // Callback should be attached to withRepeat (4th arg), NOT to any inner withTiming.
+    expect(Reanimated.withRepeat).toHaveBeenCalledWith(
+      expect.anything(),
+      2,
+      false,
+      expect.any(Function)
+    );
+
+    // None of the inner withTiming calls should have a callback attached (3rd arg should be undefined),
+    // because cfg.repeat is truthy so the inner timings pass undefined.
+    const timingCalls = (Reanimated.withTiming as jest.Mock).mock.calls;
+    for (const call of timingCalls) {
+      expect(call[2]).toBeUndefined();
+    }
+
+    // onComplete fires exactly once.
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
   it('does not re-run animation when only animations object identity changes (inline object)', () => {
     const onAnimationStart = jest.fn();
     const baseProps = {
