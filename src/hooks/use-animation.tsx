@@ -7,10 +7,10 @@ import {
   withDelay,
   withSequence,
   withRepeat,
-  runOnJS,
   cancelAnimation,
   type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnJS } from '../internal/schedule';
 import {
   AnimationState,
   AnimConfig,
@@ -19,6 +19,14 @@ import {
   TimingConfig,
   UseAnimationProps,
 } from "../types";
+import { deepMergeAnimConfig } from "../utils/deepMergeAnimConfig";
+
+let pauseDeprecationWarned = false;
+
+/** @internal Exported only for testing. Never call from application code. */
+export const __resetPauseDeprecationWarned = (): void => {
+  pauseDeprecationWarned = false;
+};
 
 export function useAnimation<T>({
   trigger,
@@ -29,13 +37,13 @@ export function useAnimation<T>({
   animateOnMount = false,
 }: UseAnimationProps<T>) {
   const isInitialMount = useRef(true);
+  const animationsRef = useRef(animations);
+  animationsRef.current = animations;
   const animationState = useRef<AnimationState>({
     isRunning: false,
     completedAnimations: new Set(),
     totalAnimations: 0,
   });
-
-  const completionTimeoutsRef = useRef<Set<NodeJS.Timeout>>(new Set());
 
   const opacity = useSharedValue(animations.opacity?.initial ?? 1);
   const translateX = useSharedValue(animations.translateX?.initial ?? 0);
@@ -58,12 +66,17 @@ export function useAnimation<T>({
     [opacity, translateX, translateY, scale, scaleX, scaleY, rotate]
   );
 
+  // TODO(v0.3.0): Wrap onComplete / onAnimationEnd / onAnimationStart in refs so
+  // inline callback identities don't churn handleAnimationComplete and runAnimation.
+  // Today, the main effect captures runAnimation at the render when trigger last
+  // changed; consumers passing inline callbacks may observe a stale onComplete if
+  // they swap callbacks mid-flight. Acceptable for v0.2.0 — narrow edge case.
   const handleAnimationComplete = useCallback(
     (key: string) => {
       animationState.current.completedAnimations.add(key);
 
       if (onAnimationEnd) {
-        runOnJS(onAnimationEnd)(key);
+        onAnimationEnd(key);
       }
 
       if (
@@ -72,42 +85,16 @@ export function useAnimation<T>({
       ) {
         animationState.current.isRunning = false;
         if (onComplete) {
-          runOnJS(onComplete)();
+          onComplete();
         }
       }
     },
     [onComplete, onAnimationEnd]
   );
 
-  const calculateAnimationDuration = useCallback(
-    (cfg: AnimConfig<T>): number => {
-      let baseDuration: number;
-
-      if (cfg.sequence) {
-        baseDuration = cfg.sequence.reduce<number>((total, frame) => {
-          if (typeof frame === "number") {
-            return total + (cfg.duration ?? 300);
-          }
-          return (
-            total + (frame.duration ?? cfg.duration ?? 300) + (frame.delay ?? 0)
-          );
-        }, 0);
-      } else {
-        baseDuration = (cfg.duration ?? 300) + (cfg.delay ?? 0);
-      }
-
-      if (cfg.repeat && cfg.repeat.count !== -1) {
-        return baseDuration * cfg.repeat.count;
-      }
-
-      return baseDuration;
-    },
-    []
-  );
-
   const runAnimation = useCallback(
     (key: SupportedAnimKeys, cfg: AnimConfig<T>, isEnter: boolean) => {
-      let target;
+      let target: number | undefined;
 
       if (isEnter) {
         target =
@@ -128,75 +115,79 @@ export function useAnimation<T>({
         return;
       }
 
-      let anim: any;
-
       if (onAnimationStart) {
-        runOnJS(onAnimationStart)(key);
+        onAnimationStart(key);
       }
 
-      if (cfg.sequence) {
-        const frames = cfg.sequence.map((frame) =>
-          typeof frame === "number"
-            ? withTiming(frame, {
-                duration: cfg.duration ?? 300,
-                ...(cfg.config as TimingConfig),
-              })
-            : withTiming(frame.value, {
-                duration: frame.duration ?? cfg.duration ?? 300,
-                ...(cfg.config as TimingConfig),
-              })
-        );
-        anim = withSequence(...frames);
-      } else {
-        if (cfg.type === "spring") {
-          anim = withSpring(target, cfg.config as SpringConfig);
-        } else {
-          anim = withTiming(target, {
-            duration: cfg.duration ?? 300,
-            ...(cfg.config as TimingConfig),
-          });
+      const onDone = (finished?: boolean) => {
+        'worklet';
+        if (finished) {
+          scheduleOnJS(handleAnimationComplete)(key);
         }
+      };
 
-        if (cfg.delay) {
-          anim = withDelay(cfg.delay, anim);
-        }
+      let anim: number;
+
+      if (cfg.sequence) {
+        const frames = cfg.sequence;
+        const builtFrames = frames.map((frame, idx) => {
+          const isLast = idx === frames.length - 1;
+          if (typeof frame === "number") {
+            return withTiming(
+              frame,
+              { duration: cfg.duration ?? 300, ...(cfg.config as TimingConfig) },
+              isLast && !cfg.repeat ? onDone : undefined
+            );
+          }
+          return withTiming(
+            frame.value,
+            {
+              duration: frame.duration ?? cfg.duration ?? 300,
+              ...(cfg.config as TimingConfig),
+            },
+            isLast && !cfg.repeat ? onDone : undefined
+          );
+        });
+        anim = withSequence(...(builtFrames as unknown as number[]));
+      } else if (cfg.type === "spring") {
+        anim = withSpring(
+          target,
+          cfg.config as SpringConfig,
+          cfg.repeat ? undefined : onDone
+        );
+      } else {
+        anim = withTiming(
+          target,
+          { duration: cfg.duration ?? 300, ...(cfg.config as TimingConfig) },
+          cfg.repeat ? undefined : onDone
+        );
       }
 
       if (cfg.repeat) {
-        anim = withRepeat(anim, cfg.repeat.count, cfg.repeat.reverse ?? false);
+        if (cfg.repeat.count === -1) {
+          // Infinite — Reanimated never fires the callback. Preserve legacy
+          // behavior of immediate JS-side completion so onComplete still fires.
+          anim = withRepeat(anim, cfg.repeat.count, cfg.repeat.reverse ?? false);
+          sharedValues[key].value = anim;
+          handleAnimationComplete(key);
+          return;
+        }
+        anim = withRepeat(anim, cfg.repeat.count, cfg.repeat.reverse ?? false, onDone);
+      }
+
+      if (cfg.delay) {
+        anim = withDelay(cfg.delay, anim);
       }
 
       sharedValues[key].value = anim;
-
-      if (!cfg.repeat || cfg.repeat.count !== -1) {
-        const duration = calculateAnimationDuration(cfg);
-        const timeout = setTimeout(() => {
-          handleAnimationComplete(key);
-        }, duration);
-
-        completionTimeoutsRef.current.add(timeout);
-      } else {
-        handleAnimationComplete(key);
-      }
     },
     [
       trigger,
       sharedValues,
-      calculateAnimationDuration,
       handleAnimationComplete,
       onAnimationStart,
     ]
   );
-
-  useEffect(() => {
-    for (const key in animations) {
-      const animKey = key as SupportedAnimKeys;
-      const initialValue = animations[animKey]?.initial;
-      if (initialValue !== undefined) {
-        sharedValues[animKey].value = initialValue;
-      }
-    }
-  }, [animations, sharedValues]);
 
   useEffect(() => {
     if (isInitialMount.current) {
@@ -206,9 +197,7 @@ export function useAnimation<T>({
       }
     }
 
-    completionTimeoutsRef.current.forEach(clearTimeout);
-    completionTimeoutsRef.current.clear();
-
+    const animations = animationsRef.current;
     const activeAnimations = Object.keys(animations).filter(
       (key) => animations[key as SupportedAnimKeys] !== undefined
     );
@@ -227,17 +216,24 @@ export function useAnimation<T>({
       if (baseConfig) {
         const isEnter = !!trigger;
         const specificConfig = isEnter ? baseConfig.enter : baseConfig.exit;
-        const finalConfig = { ...baseConfig, ...specificConfig };
+        // T appears contravariantly in AnimConfig.to, so AnimConfig<T> is not
+        // assignable to AnimConfig<unknown>. Cast both call-site and return-site
+        // here — the deep merge is value-only and does not invoke the `to` function.
+        const finalConfig = deepMergeAnimConfig(
+          baseConfig as Partial<AnimConfig<unknown>>,
+          specificConfig as Partial<AnimConfig<unknown>> | undefined
+        ) as AnimConfig<T>;
         runAnimation(animKey, finalConfig, isEnter);
       }
     }
+  }, [trigger, animateOnMount]);
 
-    return () => {
-      completionTimeoutsRef.current.forEach(clearTimeout);
-      completionTimeoutsRef.current.clear();
-    };
-  }, [trigger, animations, animateOnMount]);
-
+  // TODO(v0.3.0): These deps reference the `animations` config object identity,
+  // which means parent re-renders with a fresh inline `animations` literal cause
+  // the worklet to re-register on every render. Decouple by tracking which keys
+  // are active in a ref (or always include all keys in the style) so the worklet
+  // deps become stable. Deferred — fixing now would require restructuring the
+  // style-key gating and is out of scope for v0.2.0.
   const animatedStyle = useAnimatedStyle(() => {
     const style: any = {};
     const transforms: any[] = [];
@@ -287,6 +283,7 @@ export function useAnimation<T>({
   ]);
 
   const reset = useCallback(() => {
+    const animations = animationsRef.current;
     Object.entries(sharedValues).forEach(([key, sharedValue]) => {
       const animKey = key as SupportedAnimKeys;
       cancelAnimation(sharedValue);
@@ -296,21 +293,28 @@ export function useAnimation<T>({
       }
     });
 
-    completionTimeoutsRef.current.forEach(clearTimeout);
-    completionTimeoutsRef.current.clear();
-
     animationState.current = {
       isRunning: false,
       completedAnimations: new Set(),
       totalAnimations: 0,
     };
-  }, [sharedValues, animations]);
+  }, [sharedValues]);
 
-  const pause = useCallback(() => {
+  const stop = useCallback(() => {
     Object.values(sharedValues).forEach((sharedValue) => {
       cancelAnimation(sharedValue);
     });
   }, [sharedValues]);
+
+  const pause = useCallback(() => {
+    if (!pauseDeprecationWarned) {
+      pauseDeprecationWarned = true;
+      console.warn(
+        '[reanimated-composer] pause() is deprecated and will be removed in v0.3.0. Use stop() instead.'
+      );
+    }
+    stop();
+  }, [stop]);
 
   const getAnimationState = useCallback(
     () => ({
@@ -330,6 +334,7 @@ export function useAnimation<T>({
     animatedStyle,
     sharedValues,
     reset,
+    stop,
     pause,
     getAnimationState,
     isAnimating: animationState.current.isRunning,

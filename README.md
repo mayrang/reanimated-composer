@@ -5,6 +5,20 @@
 
 A declarative and extensible animation system for React Native, designed for consistency and a great developer experience. Built on top of `react-native-reanimated`.
 
+## Compatibility
+
+| reanimated-composer | react-native-reanimated | Notes |
+|---|---|---|
+| 0.2.x | 3.x or 4.x | On v4, use `react-native-worklets/plugin` in `babel.config.js` |
+| 0.1.x | 3.x | EOL — please upgrade to 0.2 |
+
+## Migrating from 0.1.x to 0.2.x
+
+- `pause()` has been renamed to `stop()`. The old name still works but logs a deprecation warning.
+- `animations` is now read on `trigger` change rather than on every render. You can keep using inline object literals — they will no longer re-trigger animations on parent re-renders. Mid-flight config swaps require flipping `trigger`.
+- `SpringConfig.restDisplacementThreshold` and `restSpeedThreshold` are deprecated. On Reanimated v4, use `energyThreshold` instead.
+- `Keyframe.delay` was never honored at runtime and is now deprecated. Use a top-level `delay` on the AnimConfig instead.
+
 ---
 
 ## Why Reanimated Composer?
@@ -80,6 +94,23 @@ yarn add reanimated-composer
 
 > **Note:** `reanimated-composer` has peer dependencies on `react`, `react-native`, and `react-native-reanimated`. Please make sure they are installed in your project.
 
+### Using Reanimated v4
+
+Reanimated v4 moved its babel plugin to a separate package. Update your `babel.config.js`:
+
+```js
+module.exports = {
+  plugins: [
+    // Reanimated v3:
+    // 'react-native-reanimated/plugin',
+    // Reanimated v4:
+    'react-native-worklets/plugin',
+  ],
+};
+```
+
+You also need to install `react-native-worklets` as a direct dependency in your app. See the [Reanimated v4 migration guide](https://docs.swmansion.com/react-native-reanimated/docs/guides/migration-from-3.x/) for details.
+
 ## 🎮 Live Demo
 
 Try out the preset animations right in your browser:
@@ -124,7 +155,7 @@ For complete control, use our **Animation DSL** - a declarative way to describe 
 ### Basic Usage
 
 ```tsx
-const { animatedStyle, reset, pause, getAnimationState } = useAnimation({
+const { animatedStyle, reset, stop, getAnimationState } = useAnimation({
   trigger: isActive,
   animations: {
     opacity: {
@@ -253,7 +284,7 @@ const { animatedStyle } = usePresetAnimation("slideInUp", {
 Get full control over your animations:
 
 ```tsx
-const { animatedStyle, reset, pause, getAnimationState, isAnimating } =
+const { animatedStyle, reset, stop, getAnimationState, isAnimating } =
   useAnimation({
     trigger: isVisible,
     animations: {
@@ -266,7 +297,7 @@ const { animatedStyle, reset, pause, getAnimationState, isAnimating } =
 
 // Control methods
 const handleReset = () => reset(); // Reset to initial values
-const handlePause = () => pause(); // Pause all animations
+const handleStop = () => stop(); // Cancel all running animations
 
 // State monitoring
 const state = getAnimationState();
@@ -350,7 +381,8 @@ const Modal = ({ visible, children }) => {
 
 - `animatedStyle`: Style object for `Animated.View`
 - `reset()`: Reset all animations to initial values
-- `pause()`: Pause all running animations
+- `stop()`: Cancel all active animations. This is the canonical control method as of v0.2.0.
+- `pause()`: **Deprecated** — use `stop()` instead. Still functional but logs a deprecation warning.
 - `getAnimationState()`: Get current animation progress and state
 - `isAnimating`: Boolean indicating if any animation is running
 

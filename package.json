@@ -1,6 +1,6 @@
 {
   "name": "reanimated-composer",
-  "version": "0.1.3",
+  "version": "0.2.0-beta.0",
   "description": "A declarative and extensible animation system for React Native Reanimated, designed for consistency and developer experience.",
   "main": "lib/index.js",
   "module": "lib/index.js",
@@ -33,9 +33,9 @@
   },
   "homepage": "https://github.com/mayrang/reanimated-composer#readme",
   "peerDependencies": {
-    "react": "*",
-    "react-native": "*",
-    "react-native-reanimated": ">=2.0.0"
+    "react": ">=17",
+    "react-native": ">=0.70",
+    "react-native-reanimated": "^3.0.0 || ^4.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.28.4",

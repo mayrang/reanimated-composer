@@ -32,8 +32,31 @@ describe('mergeOverrides', () => {
 
     expect(result.scale).toBeDefined();
     expect(result.scale?.to).toBe(1.5);
-    
+
     expect(result.opacity).toBeDefined();
     expect(result.opacity?.duration).toBe(300);
+  });
+
+  it('deep-merges nested config when overriding a preset', () => {
+    const base = {
+      scale: {
+        initial: 0.5,
+        to: 1,
+        type: 'spring' as const,
+        config: { damping: 12, stiffness: 200 },
+      },
+    };
+    const overrides = {
+      scale: { config: { damping: 20 } },
+    };
+
+    const result = mergeOverrides(base, overrides);
+
+    expect(result.scale).toEqual({
+      initial: 0.5,
+      to: 1,
+      type: 'spring',
+      config: { damping: 20, stiffness: 200 },
+    });
   });
 });
