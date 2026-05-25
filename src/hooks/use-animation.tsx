@@ -21,6 +21,8 @@ import {
 } from "../types";
 import { deepMergeAnimConfig } from "../utils/deepMergeAnimConfig";
 
+let pauseDeprecationWarned = false;
+
 export function useAnimation<T>({
   trigger,
   animations,
@@ -293,11 +295,21 @@ export function useAnimation<T>({
     };
   }, [sharedValues]);
 
-  const pause = useCallback(() => {
+  const stop = useCallback(() => {
     Object.values(sharedValues).forEach((sharedValue) => {
       cancelAnimation(sharedValue);
     });
   }, [sharedValues]);
+
+  const pause = useCallback(() => {
+    if (!pauseDeprecationWarned) {
+      pauseDeprecationWarned = true;
+      console.warn(
+        '[reanimated-composer] pause() is deprecated and will be removed in v0.3.0. Use stop() instead.'
+      );
+    }
+    stop();
+  }, [stop]);
 
   const getAnimationState = useCallback(
     () => ({
@@ -317,6 +329,7 @@ export function useAnimation<T>({
     animatedStyle,
     sharedValues,
     reset,
+    stop,
     pause,
     getAnimationState,
     isAnimating: animationState.current.isRunning,

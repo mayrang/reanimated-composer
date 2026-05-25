@@ -228,6 +228,39 @@ describe('useAnimation', () => {
     expect(Reanimated.withTiming).toHaveBeenCalledWith(0, { duration: 500 }, expect.anything());
   });
 
+  it('exposes stop() that cancels all shared value animations', () => {
+    const { result } = renderHook(() =>
+      useAnimation({
+        trigger: false,
+        animations: { opacity: { initial: 0, to: 1 } },
+      } as UseAnimationProps<boolean>)
+    );
+
+    result.current.stop();
+
+    expect(Reanimated.cancelAnimation).toHaveBeenCalled();
+  });
+
+  it('pause() still works but emits a deprecation warning exactly once', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const { result } = renderHook(() =>
+      useAnimation({
+        trigger: false,
+        animations: { opacity: { initial: 0, to: 1 } },
+      } as UseAnimationProps<boolean>)
+    );
+
+    result.current.pause();
+    result.current.pause();
+
+    expect(Reanimated.cancelAnimation).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/pause.*deprecated.*stop/i);
+
+    warn.mockRestore();
+  });
+
   it('does not re-run animation when only animations object identity changes (inline object)', () => {
     const onAnimationStart = jest.fn();
     const baseProps = {
