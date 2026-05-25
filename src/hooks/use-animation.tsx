@@ -30,6 +30,8 @@ export function useAnimation<T>({
   animateOnMount = false,
 }: UseAnimationProps<T>) {
   const isInitialMount = useRef(true);
+  const animationsRef = useRef(animations);
+  animationsRef.current = animations;
   const animationState = useRef<AnimationState>({
     isRunning: false,
     completedAnimations: new Set(),
@@ -190,16 +192,6 @@ export function useAnimation<T>({
   );
 
   useEffect(() => {
-    for (const key in animations) {
-      const animKey = key as SupportedAnimKeys;
-      const initialValue = animations[animKey]?.initial;
-      if (initialValue !== undefined) {
-        sharedValues[animKey].value = initialValue;
-      }
-    }
-  }, [animations, sharedValues]);
-
-  useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
       if (!animateOnMount) {
@@ -210,6 +202,7 @@ export function useAnimation<T>({
     completionTimeoutsRef.current.forEach(clearTimeout);
     completionTimeoutsRef.current.clear();
 
+    const animations = animationsRef.current;
     const activeAnimations = Object.keys(animations).filter(
       (key) => animations[key as SupportedAnimKeys] !== undefined
     );
@@ -243,7 +236,7 @@ export function useAnimation<T>({
       completionTimeoutsRef.current.forEach(clearTimeout);
       completionTimeoutsRef.current.clear();
     };
-  }, [trigger, animations, animateOnMount]);
+  }, [trigger, animateOnMount]);
 
   const animatedStyle = useAnimatedStyle(() => {
     const style: any = {};
@@ -294,6 +287,7 @@ export function useAnimation<T>({
   ]);
 
   const reset = useCallback(() => {
+    const animations = animationsRef.current;
     Object.entries(sharedValues).forEach(([key, sharedValue]) => {
       const animKey = key as SupportedAnimKeys;
       cancelAnimation(sharedValue);
@@ -311,7 +305,7 @@ export function useAnimation<T>({
       completedAnimations: new Set(),
       totalAnimations: 0,
     };
-  }, [sharedValues, animations]);
+  }, [sharedValues]);
 
   const pause = useCallback(() => {
     Object.values(sharedValues).forEach((sharedValue) => {

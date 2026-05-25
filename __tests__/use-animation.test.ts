@@ -141,4 +141,34 @@ describe('useAnimation', () => {
 
     expect(Reanimated.withTiming).toHaveBeenCalledWith(0, { duration: 500 });
   });
+
+  it('does not re-run animation when only animations object identity changes (inline object)', () => {
+    const onAnimationStart = jest.fn();
+    const baseProps = {
+      trigger: true as boolean,
+      onAnimationStart,
+    };
+
+    const { rerender } = renderHook(
+      (p: UseAnimationProps<boolean>) => useAnimation(p),
+      {
+        initialProps: {
+          ...baseProps,
+          animations: { opacity: { initial: 0, to: 1, duration: 300 } },
+        },
+      }
+    );
+
+    // Initial render — animation does not run (trigger didn't change from initial).
+    // After flipping trigger from false to true, animation should run once.
+    // Simulate parent re-render with a NEW inline object but SAME trigger.
+    const initialCallCount = onAnimationStart.mock.calls.length;
+
+    rerender({
+      ...baseProps,
+      animations: { opacity: { initial: 0, to: 1, duration: 300 } }, // new identity
+    });
+
+    expect(onAnimationStart.mock.calls.length).toBe(initialCallCount);
+  });
 });
