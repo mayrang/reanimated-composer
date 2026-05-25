@@ -228,6 +228,9 @@ export function useAnimation<T>({
       if (baseConfig) {
         const isEnter = !!trigger;
         const specificConfig = isEnter ? baseConfig.enter : baseConfig.exit;
+        // T appears contravariantly in AnimConfig.to, so AnimConfig<T> is not
+        // assignable to AnimConfig<unknown>. Cast both call-site and return-site
+        // here — the deep merge is value-only and does not invoke the `to` function.
         const finalConfig = deepMergeAnimConfig(
           baseConfig as Partial<AnimConfig<unknown>>,
           specificConfig as Partial<AnimConfig<unknown>> | undefined
