@@ -35,4 +35,37 @@ describe('deepMergeAnimConfig', () => {
     expect(base).toEqual({ config: { damping: 12 } });
     expect(override).toEqual({ config: { stiffness: 200 } });
   });
+
+  it('preserves base.config when override.config is absent', () => {
+    const base = { config: { damping: 12, stiffness: 200 } };
+    const override = { duration: 500 };
+    expect(deepMergeAnimConfig(base, override)).toEqual({
+      duration: 500,
+      config: { damping: 12, stiffness: 200 },
+    });
+  });
+
+  it('uses override.config when base.config is absent', () => {
+    const base = { duration: 300 };
+    const override = { config: { damping: 20 } };
+    expect(deepMergeAnimConfig(base, override)).toEqual({
+      duration: 300,
+      config: { damping: 20 },
+    });
+  });
+
+  it('deep-merges config and repeat simultaneously', () => {
+    const base = {
+      config: { damping: 12, stiffness: 200 },
+      repeat: { count: 3, reverse: true },
+    };
+    const override = {
+      config: { damping: 20 },
+      repeat: { count: 5 },
+    };
+    expect(deepMergeAnimConfig(base, override)).toEqual({
+      config: { damping: 20, stiffness: 200 },
+      repeat: { count: 5, reverse: true },
+    });
+  });
 });

@@ -10,6 +10,8 @@ export function deepMergeAnimConfig<B extends AnyAnimConfig, O extends AnyAnimCo
 
   const merged: AnyAnimConfig = { ...base, ...override };
 
+  // Only patch the merged object when both sides contribute; the spread above already
+  // handles the case where only one side has config/repeat.
   if (base.config && override.config) {
     merged.config = { ...base.config, ...override.config };
   }
