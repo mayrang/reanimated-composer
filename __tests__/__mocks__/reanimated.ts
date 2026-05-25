@@ -2,11 +2,11 @@ export const useSharedValue = jest.fn((initialValue: number) => ({ value: initia
 export const useAnimatedStyle = jest.fn((styleFn: () => unknown) => styleFn());
 
 // withTiming/withSpring invoke the 3rd-arg callback synchronously with finished=true.
-export const withTiming = jest.fn((toValue: number, _cfg?: unknown, cb?: (finished?: boolean) => void) => {
+export const withTiming = jest.fn((toValue: number, _cfg?: unknown, cb?: (finished?: boolean, current?: number) => void) => {
   cb?.(true);
   return toValue;
 });
-export const withSpring = jest.fn((toValue: number, _cfg?: unknown, cb?: (finished?: boolean) => void) => {
+export const withSpring = jest.fn((toValue: number, _cfg?: unknown, cb?: (finished?: boolean, current?: number) => void) => {
   cb?.(true);
   return toValue;
 });
@@ -20,7 +20,7 @@ export const withSequence = jest.fn((...frames: unknown[]) => frames[frames.leng
 // withRepeat: 4th arg is the completion callback (Reanimated v3 API).
 // For finite counts, invoke synchronously. For infinite (-1), do not invoke.
 export const withRepeat = jest.fn(
-  (animation: unknown, count: number, _reverse?: boolean, cb?: (finished?: boolean) => void) => {
+  (animation: unknown, count: number, _reverse?: boolean, cb?: (finished?: boolean, current?: number) => void) => {
     if (count !== -1) cb?.(true);
     return animation;
   }
