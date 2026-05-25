@@ -155,7 +155,7 @@ For complete control, use our **Animation DSL** - a declarative way to describe 
 ### Basic Usage
 
 ```tsx
-const { animatedStyle, reset, pause, getAnimationState } = useAnimation({
+const { animatedStyle, reset, stop, getAnimationState } = useAnimation({
   trigger: isActive,
   animations: {
     opacity: {
@@ -284,7 +284,7 @@ const { animatedStyle } = usePresetAnimation("slideInUp", {
 Get full control over your animations:
 
 ```tsx
-const { animatedStyle, reset, pause, getAnimationState, isAnimating } =
+const { animatedStyle, reset, stop, getAnimationState, isAnimating } =
   useAnimation({
     trigger: isVisible,
     animations: {
@@ -297,7 +297,7 @@ const { animatedStyle, reset, pause, getAnimationState, isAnimating } =
 
 // Control methods
 const handleReset = () => reset(); // Reset to initial values
-const handlePause = () => pause(); // Pause all animations
+const handleStop = () => stop(); // Cancel all running animations
 
 // State monitoring
 const state = getAnimationState();
@@ -381,7 +381,8 @@ const Modal = ({ visible, children }) => {
 
 - `animatedStyle`: Style object for `Animated.View`
 - `reset()`: Reset all animations to initial values
-- `pause()`: Pause all running animations
+- `stop()`: Cancel all active animations. This is the canonical control method as of v0.2.0.
+- `pause()`: **Deprecated** — use `stop()` instead. Still functional but logs a deprecation warning.
 - `getAnimationState()`: Get current animation progress and state
 - `isAnimating`: Boolean indicating if any animation is running
 
