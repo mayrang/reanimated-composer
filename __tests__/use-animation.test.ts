@@ -99,6 +99,31 @@ describe('useAnimation', () => {
     expect(Reanimated.withSpring).not.toHaveBeenCalled();
   });
 
+  it('deep-merges enter.config with baseConfig.config (preserves base fields)', () => {
+    const initialProps: UseAnimationProps<boolean> = {
+      trigger: false,
+      animations: {
+        scale: {
+          initial: 0.5,
+          to: 1,
+          type: 'spring' as const,
+          config: { damping: 12, stiffness: 200 },
+          enter: { config: { damping: 20 } },
+        },
+      },
+    };
+
+    const { rerender } = renderHook(
+      (props: UseAnimationProps<boolean>) => useAnimation(props),
+      { initialProps }
+    );
+    rerender({ ...initialProps, trigger: true });
+
+    const call = (Reanimated.withSpring as jest.Mock).mock.calls[0];
+    expect(call[0]).toBe(1);
+    expect(call[1]).toMatchObject({ damping: 20, stiffness: 200 });
+  });
+
   it('should run animation on mount when animateOnMount is true', () => {
     const props: UseAnimationProps<boolean> = {
       trigger: false,

@@ -19,6 +19,7 @@ import {
   TimingConfig,
   UseAnimationProps,
 } from "../types";
+import { deepMergeAnimConfig } from "../utils/deepMergeAnimConfig";
 
 export function useAnimation<T>({
   trigger,
@@ -227,7 +228,10 @@ export function useAnimation<T>({
       if (baseConfig) {
         const isEnter = !!trigger;
         const specificConfig = isEnter ? baseConfig.enter : baseConfig.exit;
-        const finalConfig = { ...baseConfig, ...specificConfig };
+        const finalConfig = deepMergeAnimConfig(
+          baseConfig as Partial<AnimConfig<unknown>>,
+          specificConfig as Partial<AnimConfig<unknown>> | undefined
+        ) as AnimConfig<T>;
         runAnimation(animKey, finalConfig, isEnter);
       }
     }
