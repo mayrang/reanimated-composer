@@ -61,6 +61,11 @@ export function useAnimation<T>({
     [opacity, translateX, translateY, scale, scaleX, scaleY, rotate]
   );
 
+  // TODO(v0.3.0): Wrap onComplete / onAnimationEnd / onAnimationStart in refs so
+  // inline callback identities don't churn handleAnimationComplete and runAnimation.
+  // Today, the main effect captures runAnimation at the render when trigger last
+  // changed; consumers passing inline callbacks may observe a stale onComplete if
+  // they swap callbacks mid-flight. Acceptable for v0.2.0 — narrow edge case.
   const handleAnimationComplete = useCallback(
     (key: string) => {
       animationState.current.completedAnimations.add(key);
@@ -238,6 +243,12 @@ export function useAnimation<T>({
     };
   }, [trigger, animateOnMount]);
 
+  // TODO(v0.3.0): These deps reference the `animations` config object identity,
+  // which means parent re-renders with a fresh inline `animations` literal cause
+  // the worklet to re-register on every render. Decouple by tracking which keys
+  // are active in a ref (or always include all keys in the style) so the worklet
+  // deps become stable. Deferred — fixing now would require restructuring the
+  // style-key gating and is out of scope for v0.2.0.
   const animatedStyle = useAnimatedStyle(() => {
     const style: any = {};
     const transforms: any[] = [];

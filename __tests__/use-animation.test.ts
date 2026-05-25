@@ -159,8 +159,10 @@ describe('useAnimation', () => {
       }
     );
 
-    // Initial render — animation does not run (trigger didn't change from initial).
-    // After flipping trigger from false to true, animation should run once.
+    // trigger is true on initial render, but animateOnMount defaults to false
+    // so the initial mount run is skipped. We then rerender with the same trigger
+    // and a fresh animations object literal (new identity, same shape) and assert
+    // no animation runs — proving the effect is no longer driven by animations identity.
     // Simulate parent re-render with a NEW inline object but SAME trigger.
     const initialCallCount = onAnimationStart.mock.calls.length;
 
