@@ -7,10 +7,10 @@ import {
   withDelay,
   withSequence,
   withRepeat,
-  runOnJS,
   cancelAnimation,
   type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnJS } from '../internal/schedule';
 import {
   AnimationState,
   AnimConfig,
@@ -37,8 +37,6 @@ export function useAnimation<T>({
     completedAnimations: new Set(),
     totalAnimations: 0,
   });
-
-  const completionTimeoutsRef = useRef<Set<NodeJS.Timeout>>(new Set());
 
   const opacity = useSharedValue(animations.opacity?.initial ?? 1);
   const translateX = useSharedValue(animations.translateX?.initial ?? 0);
@@ -71,7 +69,7 @@ export function useAnimation<T>({
       animationState.current.completedAnimations.add(key);
 
       if (onAnimationEnd) {
-        runOnJS(onAnimationEnd)(key);
+        onAnimationEnd(key);
       }
 
       if (
@@ -80,42 +78,16 @@ export function useAnimation<T>({
       ) {
         animationState.current.isRunning = false;
         if (onComplete) {
-          runOnJS(onComplete)();
+          onComplete();
         }
       }
     },
     [onComplete, onAnimationEnd]
   );
 
-  const calculateAnimationDuration = useCallback(
-    (cfg: AnimConfig<T>): number => {
-      let baseDuration: number;
-
-      if (cfg.sequence) {
-        baseDuration = cfg.sequence.reduce<number>((total, frame) => {
-          if (typeof frame === "number") {
-            return total + (cfg.duration ?? 300);
-          }
-          return (
-            total + (frame.duration ?? cfg.duration ?? 300) + (frame.delay ?? 0)
-          );
-        }, 0);
-      } else {
-        baseDuration = (cfg.duration ?? 300) + (cfg.delay ?? 0);
-      }
-
-      if (cfg.repeat && cfg.repeat.count !== -1) {
-        return baseDuration * cfg.repeat.count;
-      }
-
-      return baseDuration;
-    },
-    []
-  );
-
   const runAnimation = useCallback(
     (key: SupportedAnimKeys, cfg: AnimConfig<T>, isEnter: boolean) => {
-      let target;
+      let target: number | undefined;
 
       if (isEnter) {
         target =
@@ -136,61 +108,75 @@ export function useAnimation<T>({
         return;
       }
 
-      let anim: any;
-
       if (onAnimationStart) {
-        runOnJS(onAnimationStart)(key);
+        onAnimationStart(key);
       }
 
-      if (cfg.sequence) {
-        const frames = cfg.sequence.map((frame) =>
-          typeof frame === "number"
-            ? withTiming(frame, {
-                duration: cfg.duration ?? 300,
-                ...(cfg.config as TimingConfig),
-              })
-            : withTiming(frame.value, {
-                duration: frame.duration ?? cfg.duration ?? 300,
-                ...(cfg.config as TimingConfig),
-              })
-        );
-        anim = withSequence(...frames);
-      } else {
-        if (cfg.type === "spring") {
-          anim = withSpring(target, cfg.config as SpringConfig);
-        } else {
-          anim = withTiming(target, {
-            duration: cfg.duration ?? 300,
-            ...(cfg.config as TimingConfig),
-          });
+      const onDone = (finished?: boolean) => {
+        'worklet';
+        if (finished) {
+          scheduleOnJS(handleAnimationComplete)(key);
         }
+      };
 
-        if (cfg.delay) {
-          anim = withDelay(cfg.delay, anim);
-        }
+      let anim: number;
+
+      if (cfg.sequence) {
+        const frames = cfg.sequence;
+        const builtFrames = frames.map((frame, idx) => {
+          const isLast = idx === frames.length - 1;
+          if (typeof frame === "number") {
+            return withTiming(
+              frame,
+              { duration: cfg.duration ?? 300, ...(cfg.config as TimingConfig) },
+              isLast && !cfg.repeat ? onDone : undefined
+            );
+          }
+          return withTiming(
+            frame.value,
+            {
+              duration: frame.duration ?? cfg.duration ?? 300,
+              ...(cfg.config as TimingConfig),
+            },
+            isLast && !cfg.repeat ? onDone : undefined
+          );
+        });
+        anim = withSequence(...(builtFrames as unknown as number[]));
+      } else if (cfg.type === "spring") {
+        anim = withSpring(
+          target,
+          cfg.config as SpringConfig,
+          cfg.repeat ? undefined : onDone
+        );
+      } else {
+        anim = withTiming(
+          target,
+          { duration: cfg.duration ?? 300, ...(cfg.config as TimingConfig) },
+          cfg.repeat ? undefined : onDone
+        );
       }
 
       if (cfg.repeat) {
-        anim = withRepeat(anim, cfg.repeat.count, cfg.repeat.reverse ?? false);
+        if (cfg.repeat.count === -1) {
+          // Infinite — Reanimated never fires the callback. Preserve legacy
+          // behavior of immediate JS-side completion so onComplete still fires.
+          anim = withRepeat(anim, cfg.repeat.count, cfg.repeat.reverse ?? false);
+          sharedValues[key].value = anim;
+          handleAnimationComplete(key);
+          return;
+        }
+        anim = withRepeat(anim, cfg.repeat.count, cfg.repeat.reverse ?? false, onDone);
+      }
+
+      if (cfg.delay) {
+        anim = withDelay(cfg.delay, anim);
       }
 
       sharedValues[key].value = anim;
-
-      if (!cfg.repeat || cfg.repeat.count !== -1) {
-        const duration = calculateAnimationDuration(cfg);
-        const timeout = setTimeout(() => {
-          handleAnimationComplete(key);
-        }, duration);
-
-        completionTimeoutsRef.current.add(timeout);
-      } else {
-        handleAnimationComplete(key);
-      }
     },
     [
       trigger,
       sharedValues,
-      calculateAnimationDuration,
       handleAnimationComplete,
       onAnimationStart,
     ]
@@ -203,9 +189,6 @@ export function useAnimation<T>({
         return;
       }
     }
-
-    completionTimeoutsRef.current.forEach(clearTimeout);
-    completionTimeoutsRef.current.clear();
 
     const animations = animationsRef.current;
     const activeAnimations = Object.keys(animations).filter(
@@ -236,11 +219,6 @@ export function useAnimation<T>({
         runAnimation(animKey, finalConfig, isEnter);
       }
     }
-
-    return () => {
-      completionTimeoutsRef.current.forEach(clearTimeout);
-      completionTimeoutsRef.current.clear();
-    };
   }, [trigger, animateOnMount]);
 
   // TODO(v0.3.0): These deps reference the `animations` config object identity,
@@ -307,9 +285,6 @@ export function useAnimation<T>({
         sharedValue.value = initialValue;
       }
     });
-
-    completionTimeoutsRef.current.forEach(clearTimeout);
-    completionTimeoutsRef.current.clear();
 
     animationState.current = {
       isRunning: false,
